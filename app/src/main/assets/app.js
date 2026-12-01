@@ -199,8 +199,15 @@ function startQuiz() {
   renderQuestion();
 }
 
+function playCurrentQuestionAudio() {
+  if (currentLesson) {
+    playAudio(`q_${currentLesson.id}_${currentQuizIdx}`);
+  }
+}
+
 function renderQuestion() {
   const q = currentLesson.quiz[currentQuizIdx];
+  playCurrentQuestionAudio();
   document.getElementById("quizProgressPill").textContent =
     `سوال ${toPersianDigits(currentQuizIdx + 1)} از ${toPersianDigits(currentLesson.quiz.length)}`;
   document.getElementById("quizQuestion").textContent = q.question;

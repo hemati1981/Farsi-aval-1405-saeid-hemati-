@@ -3,18 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>بازی فارسی اول دبستان</title>
+  <title>بازی فارسی اول دبستان ۱۴۰۵</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div id="app">
-    <!-- Top HUD -->
     <header class="hud">
       <div class="hud-brand" onclick="goHome()">
-        <img src="images/mascot.jpg" alt="جغد دانا" class="mascot-mini" />
+        <img src="images/cover.jpg" alt="جلد کتاب فارسی اول" class="mascot-mini" />
         <div>
-          <div class="app-title">فارسی اول دبستان</div>
-          <div class="app-subtitle">یادگیری شیرین و آفلاین</div>
+          <div class="app-title">فارسی اول دبستان ۱۴۰۵</div>
+          <div class="app-subtitle">تولید: سعید همتی • کاملاً آفلاین</div>
         </div>
       </div>
       <div class="hud-actions">
@@ -24,20 +23,19 @@
         </button>
         <div class="coin-badge" id="coinBadge">
           <span class="coin-icon">🪙</span>
-          <span id="coinCount">0</span>
+          <span id="coinCount">۰</span>
         </div>
       </div>
     </header>
 
-    <!-- Main Content -->
     <main id="mainView">
       <!-- Map Screen -->
       <section id="mapScreen" class="screen active">
         <div class="welcome-banner">
-          <img src="images/mascot.jpg" alt="معلم جغد" class="welcome-mascot" />
+          <img src="images/cover.jpg" alt="جلد کتاب فارسی اول دبستان" class="welcome-cover" />
           <div class="welcome-text">
             <h2>سلام قهرمان کوچک!</h2>
-            <p>هر مرحله را کامل کن، سکه بگیر و مرحله بعدی را باز کن.</p>
+            <p>تمام ۲۲ درس فارسی اول دبستان اینجاست! هر مرحله را کامل کن، سکه بگیر و مرحله بعدی را باز کن.</p>
             <button class="btn-voice" onclick="playAudio('welcome')">
               <span>🔊</span> گوش دادن به پیام خوش‌آمد
             </button>
@@ -46,8 +44,8 @@
 
         <div class="progress-summary">
           <div class="progress-label">
-            <span>پیشرفت کل</span>
-            <span id="progressText">۰ از ۳ مرحله</span>
+            <span>پیشرفت کل کتاب (۲۲ درس)</span>
+            <span id="progressText">۰ از ۲۲ مرحله</span>
           </div>
           <div class="progress-track">
             <div class="progress-fill" id="progressFill" style="width: 0%"></div>
@@ -55,6 +53,12 @@
         </div>
 
         <div id="stagesList" class="stages-list"></div>
+
+        <footer class="author-footer">
+          <div class="author-title">📚 بازی آموزشی فارسی اول دبستان (چاپ ۱۴۰۵)</div>
+          <div class="author-info">طراح و نویسنده: <strong>سعید همتی</strong></div>
+          <div class="author-email">ارتباط با سازنده: hemati.saeed2@gmail.com</div>
+        </footer>
       </section>
 
       <!-- Lesson Learn Screen -->
@@ -95,6 +99,11 @@
         </div>
 
         <div class="quiz-box">
+          <div class="quiz-voice-row">
+            <button class="btn-voice-question" onclick="playCurrentQuestionAudio()">
+              🔊 شنیدن سوال
+            </button>
+          </div>
           <div class="quiz-question" id="quizQuestion"></div>
           <div id="quizHint" class="quiz-hint"></div>
           <div id="quizOptions" class="quiz-options"></div>
@@ -130,7 +139,6 @@
       </div>
     </div>
 
-    <!-- Toast -->
     <div id="toast" class="toast hidden"></div>
     <canvas id="confettiCanvas"></canvas>
   </div>
