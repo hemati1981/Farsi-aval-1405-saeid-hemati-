@@ -1,4 +1,4 @@
-const STORAGE_KEY = "farsi_grade1_state_v3";
+const STORAGE_KEY = "farsi_grade1_state_v4";
 
 let state = loadState();
 let currentLesson = null;
@@ -43,49 +43,86 @@ function saveState() {
   } catch (e) {}
 }
 
+function normalizePersian(str) {
+  return (str || "").trim().replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ");
+}
+
 function getChildDisplayName() {
   return (state.childName && state.childName.trim()) ? state.childName.trim() : "قهرمان کوچک";
 }
 
-function speakChildName(phraseAfter = "") {
-  const name = state.childName ? state.childName.trim() : "";
-  if (!name) return;
-  const text = phraseAfter ? `${name} جان! ${phraseAfter}` : `${name} جان!`;
-  try {
-    if (window.AndroidBridge && typeof window.AndroidBridge.speakText === "function") {
-      window.AndroidBridge.speakText(text);
-    } else if ("speechSynthesis" in window) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "fa-IR";
-      window.speechSynthesis.speak(u);
-    }
-  } catch (e) {}
+function stopAllAudio() {
+  if (activeAudio) {
+    activeAudio.onended = null;
+    activeAudio.pause();
+    activeAudio.currentTime = 0;
+    activeAudio = null;
+  }
 }
 
-function toPersianDigits(num) {
-  return String(num).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+function playAudioPath(relPath, onEndedCb = null) {
+  stopAllAudio();
+  const audio = new Audio(relPath);
+  activeAudio = audio;
+  if (onEndedCb) {
+    audio.onended = () => {
+      if (activeAudio === audio) onEndedCb();
+    };
+  }
+  audio.play().catch(() => {
+    if (onEndedCb) setTimeout(onEndedCb, 200);
+  });
 }
 
 function playAudio(name, onEndedCb = null) {
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio.currentTime = 0;
+  playAudioPath(`audio/${name}.mp3`, onEndedCb);
+}
+
+function playWordAudio(wordText, onEndedCb = null) {
+  const clean = normalizePersian(wordText);
+  let wId = (typeof WORD_MAP !== "undefined") ? (WORD_MAP[wordText] || WORD_MAP[clean]) : null;
+  if (wId) {
+    playAudioPath(`audio/words/${wId}.mp3`, onEndedCb);
+    return true;
   }
-  activeAudio = new Audio(`audio/${name}.mp3`);
-  if (onEndedCb) {
-    activeAudio.onended = onEndedCb;
+  // Fallback to Android Persian TTS if installed
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.hasPersianTts()) {
+      window.AndroidBridge.speakText(clean);
+      if (onEndedCb) setTimeout(onEndedCb, 900);
+      return true;
+    }
+  } catch (e) {}
+  if (onEndedCb) setTimeout(onEndedCb, 200);
+  return false;
+}
+
+function playChildName(onDone = null, extraTtsPhrase = "") {
+  const rawName = state.childName ? state.childName.trim() : "";
+  if (!rawName) {
+    if (onDone) onDone();
+    return false;
   }
-  activeAudio.play().catch(() => {});
+  const cleanName = normalizePersian(rawName);
+  const nameId = (typeof NAME_MAP !== "undefined") ? (NAME_MAP[rawName] || NAME_MAP[cleanName]) : null;
+  if (nameId) {
+    playAudioPath(`audio/names/${nameId}.mp3`, onDone);
+    return true;
+  }
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.hasPersianTts === "function" && window.AndroidBridge.hasPersianTts()) {
+      const text = extraTtsPhrase ? `${cleanName} جان! ${extraTtsPhrase}` : `${cleanName} جان!`;
+      window.AndroidBridge.speakText(text);
+      if (onDone) setTimeout(onDone, 1200);
+      return true;
+    }
+  } catch (e) {}
+  if (onDone) onDone();
+  return false;
 }
 
 function playPersonalizedWelcome() {
-  const name = state.childName ? state.childName.trim() : "";
-  if (name) {
-    speakChildName("خوش اومدی");
-    setTimeout(() => playAudio("welcome"), 1100);
-  } else {
-    playAudio("welcome");
-  }
+  playChildName(() => playAudio("welcome"), "خوش اومدی");
 }
 
 function playTone(freq = 580, duration = 0.14) {
@@ -114,6 +151,10 @@ function updateHUD() {
   const doneCount = state.completedStages.length;
   document.getElementById("progressText").textContent = `${toPersianDigits(doneCount)} از ${toPersianDigits(LESSONS.length)} مرحله`;
   document.getElementById("progressFill").style.width = `${(doneCount / LESSONS.length) * 100}%`;
+}
+
+function toPersianDigits(num) {
+  return String(num).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 }
 
 function addCoins(amount) {
@@ -184,7 +225,7 @@ function renderMap() {
 }
 
 function goHome() {
-  if (activeAudio) activeAudio.pause();
+  stopAllAudio();
   renderMap();
   showScreen("mapScreen");
 }
@@ -195,10 +236,21 @@ function openLesson(id) {
   document.getElementById("lessonStepPill").textContent = currentLesson.sectionLabel;
   document.getElementById("lessonImage").src = currentLesson.image;
   document.getElementById("lessonTitle").textContent = currentLesson.title;
-  document.getElementById("cardsHeading").textContent = `${name} جان، کلمه‌ها و نشانه‌ها را لمس کن:`;
+  document.getElementById("cardsHeading").textContent = `${name} جان، هر کلمه یا نشانه را لمس کن تا صدایش را بشنوی:`;
 
   const lettersWrap = document.getElementById("lessonLetters");
-  lettersWrap.innerHTML = currentLesson.letters.map(l => `<span class="letter-chip">${l}</span>`).join("");
+  lettersWrap.innerHTML = "";
+  currentLesson.letters.forEach(l => {
+    const chip = document.createElement("span");
+    chip.className = "letter-chip";
+    chip.textContent = l;
+    chip.style.cursor = "pointer";
+    chip.onclick = () => {
+      playWordAudio(l);
+      showToast(`نشانه / کلمه: ${l}`);
+    };
+    lettersWrap.appendChild(chip);
+  });
 
   const grid = document.getElementById("cardsGrid");
   grid.innerHTML = "";
@@ -212,8 +264,8 @@ function openLesson(id) {
     el.onclick = () => {
       document.querySelectorAll(".word-card").forEach(x => x.classList.remove("active-card"));
       el.classList.add("active-card");
-      playTone(640, 0.12);
-      showToast(c.note);
+      playWordAudio(c.word);
+      showToast(`${c.word} — ${c.note}`);
     };
     grid.appendChild(el);
   });
@@ -224,29 +276,24 @@ function openLesson(id) {
 
 function playCurrentLessonIntro() {
   if (!currentLesson) return;
-  if (state.childName && state.childName.trim()) {
-    speakChildName("گوش کن");
-    setTimeout(() => playAudio(currentLesson.audio), 1100);
-  } else {
-    playAudio(currentLesson.audio);
-  }
+  playChildName(() => playAudio(currentLesson.audio), "گوش کن");
 }
 
 function backToLesson() {
+  stopAllAudio();
   showScreen("lessonScreen");
 }
 
 function startQuiz() {
-  if (activeAudio) activeAudio.pause();
+  stopAllAudio();
   currentQuizIdx = 0;
   showScreen("quizScreen");
   renderQuestion();
 }
 
 function playCurrentQuestionAudio() {
-  if (currentLesson) {
-    playAudio(`${currentLesson.qPrefix}_${currentQuizIdx}`);
-  }
+  if (!currentLesson) return;
+  playChildName(() => playAudio(`${currentLesson.qPrefix}_${currentQuizIdx}`), "به سوال گوش کن");
 }
 
 function renderQuestion() {
@@ -271,7 +318,7 @@ function renderQuestion() {
       const btn = document.createElement("button");
       btn.className = "quiz-option";
       btn.textContent = opt;
-      btn.onclick = () => handleChoice(btn, opt === q.answer);
+      btn.onclick = () => handleChoice(btn, opt, opt === q.answer);
       optsEl.appendChild(btn);
     });
   } else {
@@ -282,21 +329,34 @@ function renderQuestion() {
   }
 }
 
-function handleChoice(btn, isCorrect) {
+let choiceBusy = false;
+function handleChoice(btn, optText, isCorrect) {
+  if (choiceBusy) return;
+  choiceBusy = true;
   const name = getChildDisplayName();
+
   if (isCorrect) {
     btn.classList.add("correct");
-    if (state.childName) speakChildName("آفرین");
-    setTimeout(() => playAudio("correct"), state.childName ? 900 : 0);
     addCoins(10);
     launchConfetti();
-    showToast(`آفرین ${name} جان! ۱۰ سکه گرفتی!`);
-    setTimeout(nextQuestion, 1600);
+    showToast(`آفرین ${name} جان! «${optText}» درسته! ۱۰ سکه گرفتی!`);
+    playWordAudio(optText, () => {
+      playChildName(() => {
+        playAudio("correct", () => {
+          choiceBusy = false;
+          nextQuestion();
+        });
+      }, "آفرین");
+    });
   } else {
     btn.classList.add("wrong");
-    playAudio("wrong");
-    showToast(`اشکالی نداره ${name} جان، دوباره امتحان کن!`);
-    setTimeout(() => btn.classList.remove("wrong"), 700);
+    showToast(`${name} جان، «${optText}» نیست! دوباره امتحان کن.`);
+    playWordAudio(optText, () => {
+      playAudio("wrong", () => {
+        btn.classList.remove("wrong");
+        choiceBusy = false;
+      });
+    });
   }
 }
 
@@ -326,17 +386,16 @@ function renderWordBuilder(q) {
         const built = builderSelection.map(s => s.text).join("");
         const expected = q.target.join("");
         if (built === expected) {
-          if (state.childName) speakChildName("آفرین");
-          setTimeout(() => playAudio("correct"), state.childName ? 900 : 0);
           addCoins(15);
           launchConfetti();
-          setTimeout(nextQuestion, 1600);
+          playChildName(() => {
+            playAudio("correct", () => nextQuestion());
+          }, "آفرین");
         } else {
-          playAudio("wrong");
-          setTimeout(() => {
+          playAudio("wrong", () => {
             builderSelection = [];
             renderWordBuilder(q);
-          }, 800);
+          });
         }
       }
     };
@@ -372,8 +431,7 @@ function completeCurrentLesson() {
     saveState();
   }
 
-  if (state.childName) speakChildName("تبریک می‌گم");
-  setTimeout(() => playAudio("level_unlock"), state.childName ? 950 : 0);
+  playChildName(() => playAudio("level_unlock"), "تبریک می‌گم");
   launchConfetti();
 
   const hasNext = currentLesson.id < LESSONS.length;
@@ -405,7 +463,10 @@ function testChildNameVoice() {
     return;
   }
   state.childName = val;
-  speakChildName("سلام! به کلاس اول خوش اومدی");
+  const spoke = playChildName(null, "سلام! به کلاس اول خوش اومدی");
+  if (!spoke) {
+    showToast("برای تلفظ خودکار نام‌های سفارشی، موتور صدای فارسی گوگل روی گوشی لازم است.");
+  }
 }
 
 function saveChildProfile() {

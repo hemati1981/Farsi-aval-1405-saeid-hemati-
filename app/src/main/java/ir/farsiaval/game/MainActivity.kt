@@ -18,7 +18,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
     private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var persianTtsAvailable = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,13 +66,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val faLocale = Locale("fa", "IR")
-            val result = tts?.setLanguage(faLocale)
-            tts?.setSpeechRate(0.92f)
-            ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (!ttsReady) {
-                ttsReady = true // allow fallback voice if device speaks Persian via default engine
+            val faIr = Locale("fa", "IR")
+            var res = tts?.setLanguage(faIr) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                res = tts?.setLanguage(Locale("fa")) ?: TextToSpeech.LANG_NOT_SUPPORTED
             }
+            tts?.setSpeechRate(0.92f)
+            persianTtsAvailable = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
         }
     }
 
@@ -97,14 +97,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface
         fun speakText(text: String) {
-            if (ttsReady && text.isNotBlank()) {
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "child_name_utterance")
+            if (persianTtsAvailable && text.isNotBlank()) {
+                runOnUiThread {
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "child_name_utterance")
+                }
             }
         }
 
         @JavascriptInterface
-        fun isTtsReady(): Boolean {
-            return ttsReady
+        fun hasPersianTts(): Boolean {
+            return persianTtsAvailable
         }
     }
 }
