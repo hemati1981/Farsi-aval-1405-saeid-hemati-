@@ -125,7 +125,8 @@
         <div class="modal-emoji">🎒</div>
         <h2>خوش آمدید والدین گرامی!</h2>
         <p class="setup-desc">نام فرزند خود را وارد کنید تا برنامه در تمام مراحل با اسم خودِ او صحبت و تشویق کند:</p>
-        <input type="text" id="childNameInput" class="name-input" placeholder="مثلاً: سارا یا امیرعلی" maxlength="25" />
+        <input type="text" id="childNameInput" list="persianNamesList" class="name-input" placeholder="مثلاً: سارا یا امیرعلی" maxlength="25" />
+        <datalist id="persianNamesList"></datalist>
         <div class="gender-row">
           <button type="button" id="btnGirl" class="gender-btn active" onclick="selectAvatar('👧')">👧 دختر</button>
           <button type="button" id="btnBoy" class="gender-btn" onclick="selectAvatar('👦')">👦 پسر</button>

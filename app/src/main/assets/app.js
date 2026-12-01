@@ -585,3 +585,13 @@ renderMap();
 if (!state.childName || !state.childName.trim()) {
   openSetupModal();
 }
+
+(function populateNamesDatalist() {
+  const dl = document.getElementById("persianNamesList");
+  if (!dl || typeof NAME_MAP === "undefined") return;
+  Object.keys(NAME_MAP).forEach(n => {
+    const opt = document.createElement("option");
+    opt.value = n;
+    dl.appendChild(opt);
+  });
+})();
