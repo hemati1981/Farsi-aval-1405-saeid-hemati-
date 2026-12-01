@@ -1,4 +1,4 @@
-const STORAGE_KEY = "farsi_grade1_state_v1";
+const STORAGE_KEY = "farsi_grade1_state_v3";
 
 let state = loadState();
 let currentLesson = null;
@@ -6,9 +6,12 @@ let currentQuizIdx = 0;
 let builderSelection = [];
 let activeAudio = null;
 let modalCallback = null;
+let selectedAvatar = state.avatar || "👧";
 
 function defaultState() {
   return {
+    childName: "",
+    avatar: "👧",
     coins: 0,
     unlockedStage: 1,
     completedStages: [],
@@ -40,17 +43,49 @@ function saveState() {
   } catch (e) {}
 }
 
+function getChildDisplayName() {
+  return (state.childName && state.childName.trim()) ? state.childName.trim() : "قهرمان کوچک";
+}
+
+function speakChildName(phraseAfter = "") {
+  const name = state.childName ? state.childName.trim() : "";
+  if (!name) return;
+  const text = phraseAfter ? `${name} جان! ${phraseAfter}` : `${name} جان!`;
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.speakText === "function") {
+      window.AndroidBridge.speakText(text);
+    } else if ("speechSynthesis" in window) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "fa-IR";
+      window.speechSynthesis.speak(u);
+    }
+  } catch (e) {}
+}
+
 function toPersianDigits(num) {
   return String(num).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 }
 
-function playAudio(name) {
+function playAudio(name, onEndedCb = null) {
   if (activeAudio) {
     activeAudio.pause();
     activeAudio.currentTime = 0;
   }
   activeAudio = new Audio(`audio/${name}.mp3`);
+  if (onEndedCb) {
+    activeAudio.onended = onEndedCb;
+  }
   activeAudio.play().catch(() => {});
+}
+
+function playPersonalizedWelcome() {
+  const name = state.childName ? state.childName.trim() : "";
+  if (name) {
+    speakChildName("خوش اومدی");
+    setTimeout(() => playAudio("welcome"), 1100);
+  } else {
+    playAudio("welcome");
+  }
 }
 
 function playTone(freq = 580, duration = 0.14) {
@@ -70,7 +105,12 @@ function playTone(freq = 580, duration = 0.14) {
 }
 
 function updateHUD() {
+  const name = getChildDisplayName();
   document.getElementById("coinCount").textContent = toPersianDigits(state.coins);
+  document.getElementById("hudNameBtn").textContent = state.childName ? `${state.avatar || "👧"} ${name}` : "نام کودک";
+  document.getElementById("welcomeTitle").textContent = `سلام ${name} عزیز!`;
+  document.getElementById("welcomeDesc").textContent =
+    `${name} جان! تمام کتاب فارسی اول دبستان (۱۰ نگاره + ۲۲ درس) اینجاست. هر مرحله را کامل کن و سکه بگیر!`;
   const doneCount = state.completedStages.length;
   document.getElementById("progressText").textContent = `${toPersianDigits(doneCount)} از ${toPersianDigits(LESSONS.length)} مرحله`;
   document.getElementById("progressFill").style.width = `${(doneCount / LESSONS.length) * 100}%`;
@@ -96,7 +136,16 @@ function renderMap() {
   const list = document.getElementById("stagesList");
   list.innerHTML = "";
 
+  let lastSection = 0;
   LESSONS.forEach(lesson => {
+    if (lesson.section !== lastSection) {
+      lastSection = lesson.section;
+      const secHeader = document.createElement("div");
+      secHeader.className = "section-divider-title";
+      secHeader.textContent = lesson.sectionLabel;
+      list.appendChild(secHeader);
+    }
+
     const isCompleted = state.completedStages.includes(lesson.id);
     const isUnlocked = lesson.id <= state.unlockedStage;
 
@@ -112,38 +161,24 @@ function renderMap() {
       <div class="stage-body">
         <div>
           <h3 class="stage-title">${lesson.title}</h3>
-          <div class="stage-meta">نشانه‌ها: ${lesson.letters.join(" ، ")} • جایزه: ${toPersianDigits(lesson.rewardCoins)} سکه 🪙</div>
+          <div class="stage-meta">کلمات و نشانه‌ها: ${lesson.letters.join(" ، ")} • جایزه: ${toPersianDigits(lesson.rewardCoins)} سکه 🪙</div>
         </div>
         ${badgeHtml}
       </div>
     `;
 
     card.onclick = () => {
+      const name = getChildDisplayName();
       if (!isUnlocked) {
         card.classList.add("shake");
         setTimeout(() => card.classList.remove("shake"), 350);
         playTone(220, 0.18);
-        showToast("اول مرحله قبلی را کامل کن تا این مرحله باز شود!");
+        showToast(`${name} جان! اول مرحله قبلی را کامل کن تا این مرحله باز شود.`);
         return;
       }
       openLesson(lesson.id);
     };
 
-    list.appendChild(card);
-  });
-
-  UPCOMING_PREVIEW.forEach(item => {
-    const card = document.createElement("div");
-    card.className = "stage-card locked";
-    card.innerHTML = `
-      <div class="stage-body">
-        <div>
-          <h3 class="stage-title">${item.title}</h3>
-          <div class="stage-meta">نشانه‌ها: ${item.letters}</div>
-        </div>
-        <span class="stage-status-badge badge-lock">⏳ به‌زودی</span>
-      </div>
-    `;
     list.appendChild(card);
   });
 }
@@ -156,8 +191,11 @@ function goHome() {
 
 function openLesson(id) {
   currentLesson = LESSONS.find(l => l.id === id);
+  const name = getChildDisplayName();
+  document.getElementById("lessonStepPill").textContent = currentLesson.sectionLabel;
   document.getElementById("lessonImage").src = currentLesson.image;
   document.getElementById("lessonTitle").textContent = currentLesson.title;
+  document.getElementById("cardsHeading").textContent = `${name} جان، کلمه‌ها و نشانه‌ها را لمس کن:`;
 
   const lettersWrap = document.getElementById("lessonLetters");
   lettersWrap.innerHTML = currentLesson.letters.map(l => `<span class="letter-chip">${l}</span>`).join("");
@@ -185,7 +223,13 @@ function openLesson(id) {
 }
 
 function playCurrentLessonIntro() {
-  if (currentLesson) playAudio(currentLesson.audio);
+  if (!currentLesson) return;
+  if (state.childName && state.childName.trim()) {
+    speakChildName("گوش کن");
+    setTimeout(() => playAudio(currentLesson.audio), 1100);
+  } else {
+    playAudio(currentLesson.audio);
+  }
 }
 
 function backToLesson() {
@@ -201,16 +245,18 @@ function startQuiz() {
 
 function playCurrentQuestionAudio() {
   if (currentLesson) {
-    playAudio(`q_${currentLesson.id}_${currentQuizIdx}`);
+    playAudio(`${currentLesson.qPrefix}_${currentQuizIdx}`);
   }
 }
 
 function renderQuestion() {
   const q = currentLesson.quiz[currentQuizIdx];
+  const name = getChildDisplayName();
   playCurrentQuestionAudio();
+
   document.getElementById("quizProgressPill").textContent =
     `سوال ${toPersianDigits(currentQuizIdx + 1)} از ${toPersianDigits(currentLesson.quiz.length)}`;
-  document.getElementById("quizQuestion").textContent = q.question;
+  document.getElementById("quizQuestion").textContent = `${name} جان: ${q.question}`;
   document.getElementById("quizHint").textContent = q.hint;
 
   const optsEl = document.getElementById("quizOptions");
@@ -237,15 +283,19 @@ function renderQuestion() {
 }
 
 function handleChoice(btn, isCorrect) {
+  const name = getChildDisplayName();
   if (isCorrect) {
     btn.classList.add("correct");
-    playAudio("correct");
+    if (state.childName) speakChildName("آفرین");
+    setTimeout(() => playAudio("correct"), state.childName ? 900 : 0);
     addCoins(10);
     launchConfetti();
-    setTimeout(nextQuestion, 1300);
+    showToast(`آفرین ${name} جان! ۱۰ سکه گرفتی!`);
+    setTimeout(nextQuestion, 1600);
   } else {
     btn.classList.add("wrong");
     playAudio("wrong");
+    showToast(`اشکالی نداره ${name} جان، دوباره امتحان کن!`);
     setTimeout(() => btn.classList.remove("wrong"), 700);
   }
 }
@@ -276,10 +326,11 @@ function renderWordBuilder(q) {
         const built = builderSelection.map(s => s.text).join("");
         const expected = q.target.join("");
         if (built === expected) {
-          playAudio("correct");
+          if (state.childName) speakChildName("آفرین");
+          setTimeout(() => playAudio("correct"), state.childName ? 900 : 0);
           addCoins(15);
           launchConfetti();
-          setTimeout(nextQuestion, 1300);
+          setTimeout(nextQuestion, 1600);
         } else {
           playAudio("wrong");
           setTimeout(() => {
@@ -309,6 +360,7 @@ function nextQuestion() {
 
 function completeCurrentLesson() {
   const alreadyDone = state.completedStages.includes(currentLesson.id);
+  const name = getChildDisplayName();
   let bonus = 0;
   if (!alreadyDone) {
     state.completedStages.push(currentLesson.id);
@@ -320,17 +372,54 @@ function completeCurrentLesson() {
     saveState();
   }
 
-  playAudio("level_unlock");
+  if (state.childName) speakChildName("تبریک می‌گم");
+  setTimeout(() => playAudio("level_unlock"), state.childName ? 950 : 0);
   launchConfetti();
 
   const hasNext = currentLesson.id < LESSONS.length;
   showModal(
     "🏆",
-    `${currentLesson.title} کامل شد!`,
-    hasNext ? "مرحله بعدی الان باز شد و می‌تونی بری سراغش!" : "تبریک! همه مراحل این بسته را با موفقیت کامل کردی!",
+    `آفرین ${name} جان! ${currentLesson.title} کامل شد!`,
+    hasNext ? `${name} عزیز، مرحله بعدی الان باز شد!` : `تبریک ${name} قهرمان! کل کتاب فارسی اول دبستان را تمام کردی!`,
     bonus > 0 ? `+${toPersianDigits(bonus)} سکه جایزه پایان مرحله 🪙` : "مرور عالی بود! 🌟",
     () => goHome()
   );
+}
+
+function openSetupModal() {
+  document.getElementById("childNameInput").value = state.childName || "";
+  selectAvatar(state.avatar || "👧");
+  document.getElementById("setupOverlay").classList.remove("hidden");
+}
+
+function selectAvatar(av) {
+  selectedAvatar = av;
+  document.getElementById("btnGirl").classList.toggle("active", av === "👧");
+  document.getElementById("btnBoy").classList.toggle("active", av === "👦");
+}
+
+function testChildNameVoice() {
+  const val = document.getElementById("childNameInput").value.trim();
+  if (!val) {
+    showToast("لطفاً اول نام کودک را بنویسید!");
+    return;
+  }
+  state.childName = val;
+  speakChildName("سلام! به کلاس اول خوش اومدی");
+}
+
+function saveChildProfile() {
+  const val = document.getElementById("childNameInput").value.trim();
+  if (!val) {
+    showToast("لطفاً نام کودک را وارد کنید!");
+    return;
+  }
+  state.childName = val;
+  state.avatar = selectedAvatar;
+  saveState();
+  document.getElementById("setupOverlay").classList.add("hidden");
+  updateHUD();
+  playPersonalizedWelcome();
 }
 
 function showModal(emoji, title, body, reward, onClose) {
@@ -376,9 +465,10 @@ function closeShop() {
 }
 
 function buyItem(id, price) {
+  const name = getChildDisplayName();
   if (state.coins < price) {
     playTone(220, 0.15);
-    showToast("سکه‌هات هنوز کافی نیست! مراحل بیشتری بازی کن.");
+    showToast(`${name} جان، سکه‌هات هنوز کافی نیست!`);
     return;
   }
   state.coins -= price;
@@ -431,3 +521,6 @@ function launchConfetti() {
 }
 
 renderMap();
+if (!state.childName || !state.childName.trim()) {
+  openSetupModal();
+}

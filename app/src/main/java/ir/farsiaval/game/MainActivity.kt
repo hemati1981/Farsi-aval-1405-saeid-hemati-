@@ -3,6 +3,7 @@ package ir.farsiaval.game
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -11,15 +12,19 @@ import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
+import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        tts = TextToSpeech(this, this)
         webView = WebView(this)
         setContentView(webView)
 
@@ -59,6 +64,24 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val faLocale = Locale("fa", "IR")
+            val result = tts?.setLanguage(faLocale)
+            tts?.setSpeechRate(0.92f)
+            ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+            if (!ttsReady) {
+                ttsReady = true // allow fallback voice if device speaks Persian via default engine
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
     inner class AndroidBridge(private val context: Context) {
         private val prefs = context.getSharedPreferences("farsi_aval_prefs", Context.MODE_PRIVATE)
 
@@ -70,6 +93,18 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun loadProgress(): String {
             return prefs.getString("progress_json", "") ?: ""
+        }
+
+        @JavascriptInterface
+        fun speakText(text: String) {
+            if (ttsReady && text.isNotBlank()) {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "child_name_utterance")
+            }
+        }
+
+        @JavascriptInterface
+        fun isTtsReady(): Boolean {
+            return ttsReady
         }
     }
 }

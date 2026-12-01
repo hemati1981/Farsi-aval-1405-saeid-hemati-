@@ -13,13 +13,16 @@
         <img src="images/cover.jpg" alt="جلد کتاب فارسی اول" class="mascot-mini" />
         <div>
           <div class="app-title">فارسی اول دبستان ۱۴۰۵</div>
-          <div class="app-subtitle">تولید: سعید همتی • کاملاً آفلاین</div>
+          <div class="app-subtitle" id="hudChildBadge">تولید: سعید همتی • کاملاً آفلاین</div>
         </div>
       </div>
       <div class="hud-actions">
+        <button class="btn-pill btn-name-edit" onclick="openSetupModal()" aria-label="نام کودک">
+          <span>👤</span>
+          <span id="hudNameBtn">نام کودک</span>
+        </button>
         <button class="btn-pill btn-shop" onclick="openShop()" aria-label="فروشگاه جوایز">
           <span>🎁</span>
-          <span>جوایز</span>
         </button>
         <div class="coin-badge" id="coinBadge">
           <span class="coin-icon">🪙</span>
@@ -34,9 +37,9 @@
         <div class="welcome-banner">
           <img src="images/cover.jpg" alt="جلد کتاب فارسی اول دبستان" class="welcome-cover" />
           <div class="welcome-text">
-            <h2>سلام قهرمان کوچک!</h2>
-            <p>تمام ۲۲ درس فارسی اول دبستان اینجاست! هر مرحله را کامل کن، سکه بگیر و مرحله بعدی را باز کن.</p>
-            <button class="btn-voice" onclick="playAudio('welcome')">
+            <h2 id="welcomeTitle">سلام قهرمان کوچک!</h2>
+            <p id="welcomeDesc">تمام کتاب فارسی اول دبستان (۱۰ نگاره + ۲۲ درس) اینجاست! هر مرحله را کامل کن، سکه بگیر و مرحله بعدی را باز کن.</p>
+            <button class="btn-voice" onclick="playPersonalizedWelcome()">
               <span>🔊</span> گوش دادن به پیام خوش‌آمد
             </button>
           </div>
@@ -44,8 +47,8 @@
 
         <div class="progress-summary">
           <div class="progress-label">
-            <span>پیشرفت کل کتاب (۲۲ درس)</span>
-            <span id="progressText">۰ از ۲۲ مرحله</span>
+            <span>پیشرفت کل کتاب (۳۲ مرحله)</span>
+            <span id="progressText">۰ از ۳۲ مرحله</span>
           </div>
           <div class="progress-track">
             <div class="progress-fill" id="progressFill" style="width: 0%"></div>
@@ -55,7 +58,7 @@
         <div id="stagesList" class="stages-list"></div>
 
         <footer class="author-footer">
-          <div class="author-title">📚 بازی آموزشی فارسی اول دبستان (چاپ ۱۴۰۵)</div>
+          <div class="author-title">📚 بازی آموزشی فارسی اول دبستان (چاپ شانزدهم ۱۴۰۵)</div>
           <div class="author-info">طراح و نویسنده: <strong>سعید همتی</strong></div>
           <div class="author-email">ارتباط با سازنده: hemati.saeed2@gmail.com</div>
         </footer>
@@ -65,7 +68,7 @@
       <section id="lessonScreen" class="screen">
         <div class="lesson-topbar">
           <button class="btn-back" onclick="goHome()">→ بازگشت به نقشه</button>
-          <span class="step-pill" id="lessonStepPill">آموزش درس</span>
+          <span class="step-pill" id="lessonStepPill">آموزش مرحله</span>
         </div>
 
         <div class="lesson-card">
@@ -81,7 +84,7 @@
           </div>
         </div>
 
-        <h3 class="section-heading">نشانه‌ها و کلمه‌های این درس را لمس کن:</h3>
+        <h3 class="section-heading" id="cardsHeading">نشانه‌ها و کلمه‌های این مرحله را لمس کن:</h3>
         <div id="cardsGrid" class="cards-grid"></div>
 
         <div class="bottom-cta">
@@ -95,7 +98,7 @@
       <section id="quizScreen" class="screen">
         <div class="lesson-topbar">
           <button class="btn-back" onclick="backToLesson()">→ مرور درس</button>
-          <span class="step-pill" id="quizProgressPill">سوال ۱ از ۳</span>
+          <span class="step-pill" id="quizProgressPill">سوال ۱ از ۲</span>
         </div>
 
         <div class="quiz-box">
@@ -115,6 +118,22 @@
         </div>
       </section>
     </main>
+
+    <!-- Parent / Child Setup Modal -->
+    <div id="setupOverlay" class="modal-overlay hidden">
+      <div class="modal-card setup-card">
+        <div class="modal-emoji">🎒</div>
+        <h2>خوش آمدید والدین گرامی!</h2>
+        <p class="setup-desc">نام فرزند خود را وارد کنید تا برنامه در تمام مراحل با اسم خودِ او صحبت و تشویق کند:</p>
+        <input type="text" id="childNameInput" class="name-input" placeholder="مثلاً: سارا یا امیرعلی" maxlength="25" />
+        <div class="gender-row">
+          <button type="button" id="btnGirl" class="gender-btn active" onclick="selectAvatar('👧')">👧 دختر</button>
+          <button type="button" id="btnBoy" class="gender-btn" onclick="selectAvatar('👦')">👦 پسر</button>
+        </div>
+        <button type="button" class="btn-test-voice" onclick="testChildNameVoice()">🔊 تست صدای نام کودک</button>
+        <button type="button" class="btn-primary-big" onclick="saveChildProfile()">ذخیره و شروع بازی ➔</button>
+      </div>
+    </div>
 
     <!-- Celebration Modal -->
     <div id="modalOverlay" class="modal-overlay hidden">
