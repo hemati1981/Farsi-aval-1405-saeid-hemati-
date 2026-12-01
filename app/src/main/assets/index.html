@@ -87,6 +87,34 @@
         <h3 class="section-heading" id="cardsHeading">نشانه‌ها و کلمه‌های این مرحله را لمس کن:</h3>
         <div id="cardsGrid" class="cards-grid"></div>
 
+        <div id="sentencesSection" class="hidden">
+          <h3 class="section-heading">📖 جمله‌های کتاب (لمس کن تا خوانده شود):</h3>
+          <div id="sentencesList" class="sentences-list"></div>
+        </div>
+
+        <div id="bookPagesSection" class="hidden">
+          <h3 class="section-heading">🖼️ صفحات اصلی کتاب درسی ۱۴۰۵:</h3>
+          <div id="bookPagesGallery" class="book-pages-gallery"></div>
+        </div>
+
+        <div id="tracingSection" class="tracing-card hidden">
+          <h3 class="section-heading" style="margin-top:0;">✏️ تمرین نوشتن نشانه‌های این درس:</h3>
+          <div id="traceTabs" class="trace-tabs"></div>
+          <div class="trace-colors">
+            <button type="button" class="color-dot active" style="background:#0284c7" onclick="setTraceColor('#0284c7', this)"></button>
+            <button type="button" class="color-dot" style="background:#dc2626" onclick="setTraceColor('#dc2626', this)"></button>
+            <button type="button" class="color-dot" style="background:#16a34a" onclick="setTraceColor('#16a34a', this)"></button>
+            <button type="button" class="color-dot" style="background:#9333ea" onclick="setTraceColor('#9333ea', this)"></button>
+          </div>
+          <div class="trace-canvas-wrap">
+            <canvas id="traceCanvas" width="320" height="220"></canvas>
+          </div>
+          <div class="trace-actions">
+            <button type="button" class="btn-clear" onclick="clearTraceCanvas()">پاک کردن ↺</button>
+            <button type="button" class="btn-trace-done" onclick="finishTraceLetter()">✅ نوشتم! (+۵ 🪙)</button>
+          </div>
+        </div>
+
         <div class="bottom-cta">
           <button class="btn-primary-big" onclick="startQuiz()">
             🎮 شروع بازی و تمرین (جایزه سکه!)

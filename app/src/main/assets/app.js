@@ -19,6 +19,7 @@ function defaultState() {
     unlockedStage: 1,
     completedStages: [],
     answeredQuestions: [],
+    tracedLetters: [],
     ownedItems: []
   };
 }
@@ -295,6 +296,36 @@ function openLesson(id) {
     grid.appendChild(el);
   });
 
+  // Render Sentences
+  const sentSec = document.getElementById("sentencesSection");
+  const sentList = document.getElementById("sentencesList");
+  if (currentLesson.sentences && currentLesson.sentences.length > 0) {
+    sentSec.classList.remove("hidden");
+    sentList.innerHTML = "";
+    currentLesson.sentences.forEach(s => {
+      const sEl = document.createElement("div");
+      sEl.className = "sentence-card";
+      sEl.innerHTML = `<span>${s}</span><span>🔊</span>`;
+      sEl.onclick = () => playWordAudio(s);
+      sentList.appendChild(sEl);
+    });
+  } else {
+    sentSec.classList.add("hidden");
+  }
+
+  // Render Official Book Pages
+  const pagesSec = document.getElementById("bookPagesSection");
+  const pagesGal = document.getElementById("bookPagesGallery");
+  if (currentLesson.bookPages && currentLesson.bookPages.length > 0 && currentLesson.section > 1) {
+    pagesSec.classList.remove("hidden");
+    pagesGal.innerHTML = currentLesson.bookPages.map(p => `<img src="${p}" class="book-page-thumb" alt="صفحه کتاب" />`).join("");
+  } else {
+    pagesSec.classList.add("hidden");
+  }
+
+  // Render Letter Tracing Canvas
+  initTracingForLesson(currentLesson);
+
   showScreen("lessonScreen");
   playCurrentLessonIntro();
 }
@@ -443,7 +474,7 @@ function renderWordBuilder(q) {
     btn.textContent = tileText;
     btn.disabled = used;
     btn.onclick = () => {
-      playTone(520, 0.08);
+      playWordAudio(tileText);
       builderSelection.push({ idx, text: tileText });
       renderWordBuilder(q);
       if (builderSelection.length === q.target.length) {
@@ -673,4 +704,140 @@ function launchConfetti() {
 renderMap();
 if (!state.childName || !state.childName.trim()) {
   openSetupModal();
+}
+
+// ===== Interactive Letter Tracing Canvas =====
+let activeTraceLetter = "";
+let traceColor = "#0284c7";
+let traceHasDrawn = false;
+let isTracing = false;
+
+function initTracingForLesson(lesson) {
+  const sec = document.getElementById("tracingSection");
+  const tabs = document.getElementById("traceTabs");
+  if (!lesson.traceLetters || lesson.traceLetters.length === 0) {
+    sec.classList.add("hidden");
+    return;
+  }
+  sec.classList.remove("hidden");
+  tabs.innerHTML = "";
+  lesson.traceLetters.forEach((ltr, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `trace-tab ${idx === 0 ? "active" : ""}`;
+    btn.textContent = ltr;
+    btn.onclick = () => {
+      document.querySelectorAll(".trace-tab").forEach(t => t.classList.remove("active"));
+      btn.classList.add("active");
+      selectTraceLetter(ltr);
+    };
+    tabs.appendChild(btn);
+  });
+  selectTraceLetter(lesson.traceLetters[0]);
+  bindTraceEvents();
+}
+
+function selectTraceLetter(ltr) {
+  activeTraceLetter = ltr;
+  clearTraceCanvas();
+  playWordAudio(ltr);
+}
+
+function setTraceColor(col, dotEl) {
+  traceColor = col;
+  document.querySelectorAll(".color-dot").forEach(d => d.classList.remove("active"));
+  if (dotEl) dotEl.classList.add("active");
+}
+
+function clearTraceCanvas() {
+  traceHasDrawn = false;
+  const canvas = document.getElementById("traceCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Notebook lines
+  ctx.strokeStyle = "#bae6fd";
+  ctx.lineWidth = 2;
+  [75, 145].forEach(y => {
+    ctx.beginPath();
+    ctx.moveTo(12, y);
+    ctx.lineTo(canvas.width - 12, y);
+    ctx.stroke();
+  });
+
+  // Faded guide letter
+  ctx.fillStyle = "rgba(148, 163, 184, 0.32)";
+  ctx.font = "bold 120px Tahoma, Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(activeTraceLetter, canvas.width / 2, canvas.height / 2 + 4);
+}
+
+function bindTraceEvents() {
+  const canvas = document.getElementById("traceCanvas");
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = "1";
+  const ctx = canvas.getContext("2d");
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  function startDraw(e) {
+    e.preventDefault();
+    isTracing = true;
+    traceHasDrawn = true;
+    const p = getPos(e);
+    ctx.strokeStyle = traceColor;
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  }
+
+  function moveDraw(e) {
+    if (!isTracing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+
+  function endDraw() {
+    isTracing = false;
+  }
+
+  canvas.addEventListener("touchstart", startDraw, { passive: false });
+  canvas.addEventListener("touchmove", moveDraw, { passive: false });
+  canvas.addEventListener("touchend", endDraw);
+  canvas.addEventListener("mousedown", startDraw);
+  canvas.addEventListener("mousemove", moveDraw);
+  canvas.addEventListener("mouseup", endDraw);
+}
+
+function finishTraceLetter() {
+  const name = getChildDisplayName();
+  if (!traceHasDrawn) {
+    showToast(`${name} جان! اول روی حرف «${activeTraceLetter}» بکش و تمرین کن.`);
+    return;
+  }
+  if (!Array.isArray(state.tracedLetters)) state.tracedLetters = [];
+  const tKey = `${currentLesson.id}_${activeTraceLetter}`;
+  if (!state.tracedLetters.includes(tKey)) {
+    state.tracedLetters.push(tKey);
+    addCoins(5);
+    showToast(`آفرین ${name} جان! نوشتن «${activeTraceLetter}» عالی بود! ۵ سکه گرفتی!`);
+  } else {
+    showToast(`آفرین ${name} جان! تمرین خیلی خوبی بود!`);
+  }
+  launchConfetti();
+  playAudio("correct");
 }
