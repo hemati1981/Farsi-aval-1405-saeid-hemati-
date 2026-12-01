@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>بازی فارسی اول دبستان</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD -->
+    <header class="hud">
+      <div class="hud-brand" onclick="goHome()">
+        <img src="images/mascot.jpg" alt="جغد دانا" class="mascot-mini" />
+        <div>
+          <div class="app-title">فارسی اول دبستان</div>
+          <div class="app-subtitle">یادگیری شیرین و آفلاین</div>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button class="btn-pill btn-shop" onclick="openShop()" aria-label="فروشگاه جوایز">
+          <span>🎁</span>
+          <span>جوایز</span>
+        </button>
+        <div class="coin-badge" id="coinBadge">
+          <span class="coin-icon">🪙</span>
+          <span id="coinCount">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main id="mainView">
+      <!-- Map Screen -->
+      <section id="mapScreen" class="screen active">
+        <div class="welcome-banner">
+          <img src="images/mascot.jpg" alt="معلم جغد" class="welcome-mascot" />
+          <div class="welcome-text">
+            <h2>سلام قهرمان کوچک!</h2>
+            <p>هر مرحله را کامل کن، سکه بگیر و مرحله بعدی را باز کن.</p>
+            <button class="btn-voice" onclick="playAudio('welcome')">
+              <span>🔊</span> گوش دادن به پیام خوش‌آمد
+            </button>
+          </div>
+        </div>
+
+        <div class="progress-summary">
+          <div class="progress-label">
+            <span>پیشرفت کل</span>
+            <span id="progressText">۰ از ۳ مرحله</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="stagesList" class="stages-list"></div>
+      </section>
+
+      <!-- Lesson Learn Screen -->
+      <section id="lessonScreen" class="screen">
+        <div class="lesson-topbar">
+          <button class="btn-back" onclick="goHome()">→ بازگشت به نقشه</button>
+          <span class="step-pill" id="lessonStepPill">آموزش درس</span>
+        </div>
+
+        <div class="lesson-card">
+          <img id="lessonImage" src="" alt="تصویر درس" class="lesson-hero-img" />
+          <div class="lesson-header-row">
+            <div>
+              <h2 id="lessonTitle"></h2>
+              <div id="lessonLetters" class="letters-chips"></div>
+            </div>
+            <button class="btn-voice-big" id="btnPlayIntro" onclick="playCurrentLessonIntro()">
+              🔊 پخش صدای معلم
+            </button>
+          </div>
+        </div>
+
+        <h3 class="section-heading">نشانه‌ها و کلمه‌های این درس را لمس کن:</h3>
+        <div id="cardsGrid" class="cards-grid"></div>
+
+        <div class="bottom-cta">
+          <button class="btn-primary-big" onclick="startQuiz()">
+            🎮 شروع بازی و تمرین (جایزه سکه!)
+          </button>
+        </div>
+      </section>
+
+      <!-- Quiz / Game Screen -->
+      <section id="quizScreen" class="screen">
+        <div class="lesson-topbar">
+          <button class="btn-back" onclick="backToLesson()">→ مرور درس</button>
+          <span class="step-pill" id="quizProgressPill">سوال ۱ از ۳</span>
+        </div>
+
+        <div class="quiz-box">
+          <div class="quiz-question" id="quizQuestion"></div>
+          <div id="quizHint" class="quiz-hint"></div>
+          <div id="quizOptions" class="quiz-options"></div>
+          <div id="wordBuilderArea" class="word-builder hidden">
+            <div class="builder-slots" id="builderSlots"></div>
+            <div class="builder-tiles" id="builderTiles"></div>
+            <button class="btn-clear" onclick="resetWordBuilder()">پاک کردن ↺</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Celebration Modal -->
+    <div id="modalOverlay" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div class="modal-emoji" id="modalEmoji">🎉</div>
+        <h2 id="modalTitle">آفرین!</h2>
+        <p id="modalBody"></p>
+        <div class="modal-reward" id="modalReward"></div>
+        <button class="btn-primary-big" onclick="closeModal()">ادامه ➔</button>
+      </div>
+    </div>
+
+    <!-- Sticker Shop Modal -->
+    <div id="shopOverlay" class="modal-overlay hidden">
+      <div class="modal-card shop-card">
+        <div class="shop-header">
+          <h2>🎁 گنجینه جوایز</h2>
+          <button class="btn-close" onclick="closeShop()">✕</button>
+        </div>
+        <p class="shop-desc">با سکه‌هایی که جمع کردی، نشان‌های قهرمانی را باز کن!</p>
+        <div id="shopGrid" class="shop-grid"></div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast hidden"></div>
+    <canvas id="confettiCanvas"></canvas>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
