@@ -1,4 +1,4 @@
-const STORAGE_KEY = "farsi_grade1_state_v4";
+const STORAGE_KEY = "farsi_grade1_state_v7";
 
 let state = loadState();
 let currentLesson = null;
@@ -7,6 +7,9 @@ let builderSelection = [];
 let activeAudio = null;
 let modalCallback = null;
 let selectedAvatar = state.avatar || "👧";
+let choiceBusy = false;
+let quizSessionToken = 0;
+let autoAdvanceTimer = null;
 
 function defaultState() {
   return {
@@ -15,6 +18,7 @@ function defaultState() {
     coins: 0,
     unlockedStage: 1,
     completedStages: [],
+    answeredQuestions: [],
     ownedItems: []
   };
 }
@@ -54,40 +58,58 @@ function getChildDisplayName() {
 function stopAllAudio() {
   choiceBusy = false;
   quizSessionToken++;
+  if (autoAdvanceTimer) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+  }
   if (activeAudio) {
     activeAudio.onended = null;
+    activeAudio.onerror = null;
     activeAudio.pause();
     activeAudio.currentTime = 0;
     activeAudio = null;
   }
 }
 
-function playAudioPath(relPath, onEndedCb = null) {
-  stopAllAudio();
+function playAudioPath(relPath, onEndedCb = null, maxWaitMs = 4500) {
+  if (activeAudio) {
+    activeAudio.onended = null;
+    activeAudio.onerror = null;
+    activeAudio.pause();
+    activeAudio.currentTime = 0;
+    activeAudio = null;
+  }
   const audio = new Audio(relPath);
   activeAudio = audio;
-  if (onEndedCb) {
-    audio.onended = () => {
-      if (activeAudio === audio) onEndedCb();
-    };
+  let fired = false;
+  let guardTimer = null;
+
+  function done() {
+    if (fired) return;
+    fired = true;
+    if (guardTimer) clearTimeout(guardTimer);
+    if (onEndedCb) onEndedCb();
   }
-  audio.play().catch(() => {
-    if (onEndedCb) setTimeout(onEndedCb, 200);
-  });
+
+  audio.onended = done;
+  audio.onerror = done;
+  if (onEndedCb && maxWaitMs > 0) {
+    guardTimer = setTimeout(done, maxWaitMs);
+  }
+  audio.play().catch(done);
 }
 
 function playAudio(name, onEndedCb = null) {
-  playAudioPath(`audio/${name}.mp3`, onEndedCb);
+  playAudioPath(`audio/${name}.mp3`, onEndedCb, 6000);
 }
 
 function playWordAudio(wordText, onEndedCb = null) {
   const clean = normalizePersian(wordText);
   let wId = (typeof WORD_MAP !== "undefined") ? (WORD_MAP[wordText] || WORD_MAP[clean]) : null;
   if (wId) {
-    playAudioPath(`audio/words/${wId}.mp3`, onEndedCb);
+    playAudioPath(`audio/words/${wId}.mp3`, onEndedCb, 2200);
     return true;
   }
-  // Fallback to Android Persian TTS if installed
   try {
     if (window.AndroidBridge && window.AndroidBridge.hasPersianTts()) {
       window.AndroidBridge.speakText(clean);
@@ -95,7 +117,7 @@ function playWordAudio(wordText, onEndedCb = null) {
       return true;
     }
   } catch (e) {}
-  if (onEndedCb) setTimeout(onEndedCb, 200);
+  if (onEndedCb) setTimeout(onEndedCb, 150);
   return false;
 }
 
@@ -108,7 +130,7 @@ function playChildName(onDone = null, extraTtsPhrase = "") {
   const cleanName = normalizePersian(rawName);
   const nameId = (typeof NAME_MAP !== "undefined") ? (NAME_MAP[rawName] || NAME_MAP[cleanName]) : null;
   if (nameId) {
-    playAudioPath(`audio/names/${nameId}.mp3`, onDone);
+    playAudioPath(`audio/names/${nameId}.mp3`, onDone, 2200);
     return true;
   }
   try {
@@ -143,6 +165,10 @@ function playTone(freq = 580, duration = 0.14) {
   } catch (e) {}
 }
 
+function toPersianDigits(num) {
+  return String(num).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+}
+
 function updateHUD() {
   const name = getChildDisplayName();
   document.getElementById("coinCount").textContent = toPersianDigits(state.coins);
@@ -153,10 +179,6 @@ function updateHUD() {
   const doneCount = state.completedStages.length;
   document.getElementById("progressText").textContent = `${toPersianDigits(doneCount)} از ${toPersianDigits(LESSONS.length)} مرحله`;
   document.getElementById("progressFill").style.width = `${(doneCount / LESSONS.length) * 100}%`;
-}
-
-function toPersianDigits(num) {
-  return String(num).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
 }
 
 function addCoins(amount) {
@@ -233,6 +255,7 @@ function goHome() {
 }
 
 function openLesson(id) {
+  stopAllAudio();
   currentLesson = LESSONS.find(l => l.id === id);
   const name = getChildDisplayName();
   document.getElementById("lessonStepPill").textContent = currentLesson.sectionLabel;
@@ -300,7 +323,14 @@ function playCurrentQuestionAudio() {
 }
 
 function renderQuestion() {
+  if (autoAdvanceTimer) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+  }
   choiceBusy = false;
+  const nextBtn = document.getElementById("nextQuestionBtn");
+  if (nextBtn) nextBtn.classList.add("hidden");
+
   const q = currentLesson.quiz[currentQuizIdx];
   const name = getChildDisplayName();
   playCurrentQuestionAudio();
@@ -333,39 +363,60 @@ function renderQuestion() {
   }
 }
 
-let choiceBusy = false;
-let quizSessionToken = 0;
+function goNextFromButton() {
+  if (autoAdvanceTimer) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+  }
+  stopAllAudio();
+  nextQuestion();
+}
+
 function handleChoice(btn, optText, isCorrect) {
   if (choiceBusy) return;
   choiceBusy = true;
   const myToken = quizSessionToken;
   const name = getChildDisplayName();
+  const qKey = `${currentLesson.id}_${currentQuizIdx}`;
+  if (!Array.isArray(state.answeredQuestions)) state.answeredQuestions = [];
 
   if (isCorrect) {
     btn.classList.add("correct");
-    addCoins(10);
+    const firstTime = !state.answeredQuestions.includes(qKey);
+    if (firstTime) {
+      state.answeredQuestions.push(qKey);
+      addCoins(10);
+      showToast(`آفرین ${name} جان! «${optText}» درسته! ۱۰ سکه گرفتی!`);
+    } else {
+      showToast(`آفرین ${name} جان! «${optText}» درسته! (سکه این سوال قبلاً ثبت شده)`);
+    }
     launchConfetti();
-    showToast(`آفرین ${name} جان! «${optText}» درسته! ۱۰ سکه گرفتی!`);
+
+    const nextBtn = document.getElementById("nextQuestionBtn");
+    if (nextBtn) {
+      nextBtn.textContent = (currentQuizIdx + 1 < currentLesson.quiz.length) ? "سوال بعدی ➔" : "پایان مرحله ➔";
+      nextBtn.classList.remove("hidden");
+    }
+
     playWordAudio(optText, () => {
       if (myToken !== quizSessionToken) return;
-      playChildName(() => {
+      playAudio("correct", () => {
         if (myToken !== quizSessionToken) return;
-        playAudio("correct", () => {
-          if (myToken !== quizSessionToken) return;
-          choiceBusy = false;
-          nextQuestion();
-        });
-      }, "آفرین");
+        choiceBusy = false;
+      });
     });
+
+    autoAdvanceTimer = setTimeout(() => {
+      if (myToken !== quizSessionToken) return;
+      nextQuestion();
+    }, 3200);
   } else {
     btn.classList.add("wrong");
     showToast(`${name} جان، «${optText}» نیست! دوباره امتحان کن.`);
-    playWordAudio(optText, () => {
+    playAudio("wrong", () => {
       if (myToken !== quizSessionToken) return;
-      playAudio("wrong", () => {
-        btn.classList.remove("wrong");
-        choiceBusy = false;
-      });
+      btn.classList.remove("wrong");
+      choiceBusy = false;
     });
   }
 }
@@ -382,6 +433,9 @@ function renderWordBuilder(q) {
 
   const tiles = document.getElementById("builderTiles");
   tiles.innerHTML = "";
+  const qKey = `${currentLesson.id}_${currentQuizIdx}`;
+  if (!Array.isArray(state.answeredQuestions)) state.answeredQuestions = [];
+
   q.tiles.forEach((tileText, idx) => {
     const used = builderSelection.some(s => s.idx === idx);
     const btn = document.createElement("button");
@@ -395,14 +449,29 @@ function renderWordBuilder(q) {
       if (builderSelection.length === q.target.length) {
         const built = builderSelection.map(s => s.text).join("");
         const expected = q.target.join("");
+        const myToken = quizSessionToken;
         if (built === expected) {
-          addCoins(15);
+          if (!state.answeredQuestions.includes(qKey)) {
+            state.answeredQuestions.push(qKey);
+            addCoins(15);
+          }
           launchConfetti();
+          const nextBtn = document.getElementById("nextQuestionBtn");
+          if (nextBtn) {
+            nextBtn.textContent = "پایان مرحله ➔";
+            nextBtn.classList.remove("hidden");
+          }
           playChildName(() => {
-            playAudio("correct", () => nextQuestion());
+            if (myToken !== quizSessionToken) return;
+            playAudio("correct");
           }, "آفرین");
+          autoAdvanceTimer = setTimeout(() => {
+            if (myToken !== quizSessionToken) return;
+            nextQuestion();
+          }, 2800);
         } else {
           playAudio("wrong", () => {
+            if (myToken !== quizSessionToken) return;
             builderSelection = [];
             renderWordBuilder(q);
           });
@@ -475,7 +544,7 @@ function testChildNameVoice() {
   state.childName = val;
   const spoke = playChildName(null, "سلام! به کلاس اول خوش اومدی");
   if (!spoke) {
-    showToast("برای تلفظ خودکار نام‌های سفارشی، موتور صدای فارسی گوگل روی گوشی لازم است.");
+    showToast("این نام در لیست ۶۲۷ اسم آماده نبود، اما در تمام متن‌ها نمایش داده می‌شود.");
   }
 }
 
@@ -591,11 +660,6 @@ function launchConfetti() {
   tick();
 }
 
-renderMap();
-if (!state.childName || !state.childName.trim()) {
-  openSetupModal();
-}
-
 (function populateNamesDatalist() {
   const dl = document.getElementById("persianNamesList");
   if (!dl || typeof NAME_MAP === "undefined") return;
@@ -605,3 +669,8 @@ if (!state.childName || !state.childName.trim()) {
     dl.appendChild(opt);
   });
 })();
+
+renderMap();
+if (!state.childName || !state.childName.trim()) {
+  openSetupModal();
+}
