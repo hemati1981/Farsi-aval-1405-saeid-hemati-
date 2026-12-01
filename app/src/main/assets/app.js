@@ -20,6 +20,7 @@ function defaultState() {
     completedStages: [],
     answeredQuestions: [],
     tracedLetters: [],
+    spelledWords: [],
     ownedItems: []
   };
 }
@@ -318,13 +319,14 @@ function openLesson(id) {
   const pagesGal = document.getElementById("bookPagesGallery");
   if (currentLesson.bookPages && currentLesson.bookPages.length > 0 && currentLesson.section > 1) {
     pagesSec.classList.remove("hidden");
-    pagesGal.innerHTML = currentLesson.bookPages.map(p => `<img src="${p}" class="book-page-thumb" alt="صفحه کتاب" />`).join("");
+    pagesGal.innerHTML = currentLesson.bookPages.map(p => `<img src="${p}" class="book-page-thumb" alt="صفحه کتاب" onclick="openPageLightbox('${p}')" />`).join("");
   } else {
     pagesSec.classList.add("hidden");
   }
 
   // Render Letter Tracing Canvas
   initTracingForLesson(currentLesson);
+  initSpellingForLesson(currentLesson);
 
   showScreen("lessonScreen");
   playCurrentLessonIntro();
@@ -706,7 +708,167 @@ if (!state.childName || !state.childName.trim()) {
   openSetupModal();
 }
 
-// ===== Interactive Letter Tracing Canvas =====
+// ===== Play All Lesson Cards Sequentially =====
+function playAllLessonCards() {
+  if (!currentLesson || !currentLesson.cards || currentLesson.cards.length === 0) return;
+  stopAllAudio();
+  const myToken = quizSessionToken;
+  const cardEls = document.querySelectorAll("#cardsGrid .word-card");
+  let idx = 0;
+
+  function playNextCard() {
+    if (myToken !== quizSessionToken || idx >= currentLesson.cards.length) {
+      cardEls.forEach(x => x.classList.remove("active-card"));
+      return;
+    }
+    cardEls.forEach(x => x.classList.remove("active-card"));
+    if (cardEls[idx]) {
+      cardEls[idx].classList.add("active-card");
+      cardEls[idx].scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    const word = currentLesson.cards[idx].word;
+    idx++;
+    playWordAudio(word, () => {
+      if (myToken !== quizSessionToken) return;
+      setTimeout(playNextCard, 250);
+    });
+  }
+  playNextCard();
+}
+
+// ===== Book Page Lightbox =====
+function openPageLightbox(src) {
+  document.getElementById("lightboxImg").src = src;
+  document.getElementById("pageLightbox").classList.remove("hidden");
+}
+function closePageLightbox() {
+  document.getElementById("pageLightbox").classList.add("hidden");
+}
+
+// ===== Interactive Word Writing / Spelling Practice =====
+let spellingWords = [];
+let spellingIdx = 0;
+let spellingSelection = [];
+let spellingTilesPool = [];
+
+function stripDiacritics(w) {
+  return (w || "").replace(/[\u064B-\u0652\u0670]/g, "");
+}
+
+function initSpellingForLesson(lesson) {
+  const sec = document.getElementById("spellingSection");
+  if (!lesson.cards || lesson.cards.length === 0 || lesson.section === 1) {
+    sec.classList.add("hidden");
+    return;
+  }
+  sec.classList.remove("hidden");
+  spellingWords = lesson.cards.map(c => c.word);
+  spellingIdx = 0;
+  renderSpellingWord();
+}
+
+function playCurrentSpellingWord() {
+  if (spellingWords[spellingIdx]) {
+    playWordAudio(spellingWords[spellingIdx]);
+  }
+}
+
+function renderSpellingWord() {
+  const target = stripDiacritics(spellingWords[spellingIdx]).replace(/\u200c/g, "");
+  const chars = Array.from(target);
+  spellingSelection = [];
+
+  document.getElementById("spellingPill").textContent =
+    `کلمه ${toPersianDigits(spellingIdx + 1)} از ${toPersianDigits(spellingWords.length)}`;
+  document.getElementById("spellingPrompt").textContent =
+    `${getChildDisplayName()} جان! کلمه‌ای که می‌شنوی را به ترتیب بساز:`;
+
+  // Build pool with target chars + 3 distractor chars
+  const distractors = ["ب", "د", "م", "س", "ر", "ن", "ت", "ل", "ا", "و", "ی"];
+  const pool = [...chars];
+  for (let i = 0; pool.length < chars.length + 3 && i < distractors.length; i++) {
+    if (!chars.includes(distractors[i])) pool.push(distractors[i]);
+  }
+  // Deterministic shuffle per word
+  spellingTilesPool = pool.sort((a, b) => a.localeCompare(b));
+  updateSpellingUI(chars.length);
+}
+
+function updateSpellingUI(targetLen) {
+  const slots = document.getElementById("spellingSlots");
+  slots.innerHTML = "";
+  for (let i = 0; i < targetLen; i++) {
+    const slot = document.createElement("div");
+    slot.className = `builder-slot ${spellingSelection[i] ? "filled" : ""}`;
+    slot.style.width = "48px";
+    slot.style.height = "48px";
+    slot.style.fontSize = "22px";
+    slot.textContent = spellingSelection[i] ? spellingSelection[i].ch : "؟";
+    slots.appendChild(slot);
+  }
+
+  const tiles = document.getElementById("spellingTiles");
+  tiles.innerHTML = "";
+  spellingTilesPool.forEach((ch, idx) => {
+    const used = spellingSelection.some(s => s.idx === idx);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "builder-tile";
+    btn.style.padding = "10px 15px";
+    btn.style.fontSize = "20px";
+    btn.textContent = ch;
+    btn.disabled = used;
+    btn.onclick = () => {
+      if (spellingSelection.length >= targetLen) return;
+      playTone(540, 0.08);
+      spellingSelection.push({ idx, ch });
+      updateSpellingUI(targetLen);
+    };
+    tiles.appendChild(btn);
+  });
+}
+
+function clearSpelling() {
+  const target = stripDiacritics(spellingWords[spellingIdx]).replace(/\u200c/g, "");
+  spellingSelection = [];
+  updateSpellingUI(Array.from(target).length);
+}
+
+function checkSpelling() {
+  const name = getChildDisplayName();
+  const rawTarget = spellingWords[spellingIdx];
+  const target = stripDiacritics(rawTarget).replace(/\u200c/g, "");
+  const built = spellingSelection.map(s => s.ch).join("");
+
+  if (built.length < Array.from(target).length) {
+    playAudio("wrong");
+    showToast(`${name} جان! هنوز همه حرف‌های کلمه را نچیدی.`);
+    return;
+  }
+
+  if (built === target) {
+    if (!Array.isArray(state.spelledWords)) state.spelledWords = [];
+    const sKey = `${currentLesson.id}_${rawTarget}`;
+    if (!state.spelledWords.includes(sKey)) {
+      state.spelledWords.push(sKey);
+      addCoins(5);
+      showToast(`آفرین ${name} جان! املای «${rawTarget}» کاملاً درست بود! +۵ سکه`);
+    } else {
+      showToast(`آفرین ${name} جان! «${rawTarget}» درست بود!`);
+    }
+    launchConfetti();
+    playAudio("correct", () => {
+      spellingIdx = (spellingIdx + 1) % spellingWords.length;
+      renderSpellingWord();
+    });
+  } else {
+    playAudio("wrong");
+    showToast(`${name} جان! املای «${built}» اشتباه است؛ دوباره با دقت بنویس.`);
+    setTimeout(clearSpelling, 700);
+  }
+}
+
+// ===== Interactive Letter Tracing Canvas (With Real Shape Validation!) =====
 let activeTraceLetter = "";
 let traceColor = "#0284c7";
 let traceHasDrawn = false;
@@ -756,6 +918,14 @@ function clearTraceCanvas() {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  // Also clear offscreen user layer
+  if (!window._userTraceCanvas) {
+    window._userTraceCanvas = document.createElement("canvas");
+    window._userTraceCanvas.width = canvas.width;
+    window._userTraceCanvas.height = canvas.height;
+  }
+  window._userTraceCanvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+
   // Notebook lines
   ctx.strokeStyle = "#bae6fd";
   ctx.lineWidth = 2;
@@ -767,7 +937,7 @@ function clearTraceCanvas() {
   });
 
   // Faded guide letter
-  ctx.fillStyle = "rgba(148, 163, 184, 0.32)";
+  ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
   ctx.font = "bold 120px Tahoma, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -795,20 +965,24 @@ function bindTraceEvents() {
     isTracing = true;
     traceHasDrawn = true;
     const p = getPos(e);
-    ctx.strokeStyle = traceColor;
-    ctx.lineWidth = 10;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
+    [ctx, window._userTraceCanvas.getContext("2d")].forEach(c => {
+      c.strokeStyle = traceColor;
+      c.lineWidth = 12;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+    });
   }
 
   function moveDraw(e) {
     if (!isTracing) return;
     e.preventDefault();
     const p = getPos(e);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    [ctx, window._userTraceCanvas.getContext("2d")].forEach(c => {
+      c.lineTo(p.x, p.y);
+      c.stroke();
+    });
   }
 
   function endDraw() {
@@ -823,18 +997,71 @@ function bindTraceEvents() {
   canvas.addEventListener("mouseup", endDraw);
 }
 
+function evaluateTraceAccuracy() {
+  const w = 320, h = 220;
+  const refCanvas = document.createElement("canvas");
+  refCanvas.width = w;
+  refCanvas.height = h;
+  const rctx = refCanvas.getContext("2d");
+  rctx.font = "bold 120px Tahoma, Arial, sans-serif";
+  rctx.textAlign = "center";
+  rctx.textBaseline = "middle";
+  // Draw thick tolerance halo + fill for target letter
+  rctx.strokeStyle = "#000000";
+  rctx.lineWidth = 26;
+  rctx.lineJoin = "round";
+  rctx.strokeText(activeTraceLetter, w / 2, h / 2 + 4);
+  rctx.fillStyle = "#000000";
+  rctx.fillText(activeTraceLetter, w / 2, h / 2 + 4);
+
+  const refData = rctx.getImageData(0, 0, w, h).data;
+  const userData = window._userTraceCanvas.getContext("2d").getImageData(0, 0, w, h).data;
+
+  let targetCount = 0;
+  let userCount = 0;
+  let overlapCount = 0;
+
+  for (let i = 3; i < refData.length; i += 4) {
+    const isTarget = refData[i] > 30;
+    const isUser = userData[i] > 30;
+    if (isTarget) targetCount++;
+    if (isUser) userCount++;
+    if (isTarget && isUser) overlapCount++;
+  }
+
+  if (userCount < 80 || targetCount === 0) return { ok: false, reason: "short" };
+  const coverage = overlapCount / targetCount;
+  const accuracy = overlapCount / userCount;
+  if (coverage < 0.22) return { ok: false, reason: "incomplete" };
+  if (accuracy < 0.45) return { ok: false, reason: "outside" };
+  return { ok: true };
+}
+
 function finishTraceLetter() {
   const name = getChildDisplayName();
   if (!traceHasDrawn) {
+    playAudio("wrong");
     showToast(`${name} جان! اول روی حرف «${activeTraceLetter}» بکش و تمرین کن.`);
     return;
   }
+
+  const check = evaluateTraceAccuracy();
+  if (!check.ok) {
+    playAudio("wrong");
+    if (check.reason === "outside") {
+      showToast(`${name} جان! خط‌ها از شکل حرف «${activeTraceLetter}» بیرون رفته، پاک کن و دقیق‌تر بکش!`);
+    } else {
+      showToast(`${name} جان! حرف «${activeTraceLetter}» هنوز کامل نیست، دقیق‌تر روی الگو بکش!`);
+    }
+    return;
+  }
+
   if (!Array.isArray(state.tracedLetters)) state.tracedLetters = [];
   const tKey = `${currentLesson.id}_${activeTraceLetter}`;
   if (!state.tracedLetters.includes(tKey)) {
     state.tracedLetters.push(tKey);
     addCoins(5);
-    showToast(`آفرین ${name} جان! نوشتن «${activeTraceLetter}» عالی بود! ۵ سکه گرفتی!`);
+    showToast(`آفرین ${name} جان! نوشتن «${activeTraceLetter}» کاملاً درست بود! ۵ سکه گرفتی!`);
   } else {
     showToast(`آفرین ${name} جان! تمرین خیلی خوبی بود!`);
   }

@@ -84,7 +84,10 @@
           </div>
         </div>
 
-        <h3 class="section-heading" id="cardsHeading">نشانه‌ها و کلمه‌های این مرحله را لمس کن:</h3>
+        <div class="cards-header-row">
+          <h3 class="section-heading" id="cardsHeading" style="margin:0;">نشانه‌ها و کلمه‌های این مرحله را لمس کن:</h3>
+          <button type="button" id="btnPlayAllCards" class="btn-play-all" onclick="playAllLessonCards()">🔊 خواندن همه کلمه‌ها</button>
+        </div>
         <div id="cardsGrid" class="cards-grid"></div>
 
         <div id="sentencesSection" class="hidden">
@@ -95,6 +98,21 @@
         <div id="bookPagesSection" class="hidden">
           <h3 class="section-heading">🖼️ صفحات اصلی کتاب درسی ۱۴۰۵:</h3>
           <div id="bookPagesGallery" class="book-pages-gallery"></div>
+        </div>
+
+        <div id="spellingSection" class="spelling-card hidden">
+          <div class="spelling-top">
+            <h3 class="section-heading" style="margin:0;">✍️ تمرین نوشتن کلمه‌های درس (املا):</h3>
+            <span class="step-pill" id="spellingPill">کلمه ۱</span>
+          </div>
+          <p class="spelling-desc" id="spellingPrompt">به صدای کلمه گوش کن و با حرف‌ها بنویس:</p>
+          <button type="button" class="btn-voice-question" style="margin-bottom:12px;" onclick="playCurrentSpellingWord()">🔊 شنیدن کلمه</button>
+          <div id="spellingSlots" class="builder-slots"></div>
+          <div id="spellingTiles" class="builder-tiles"></div>
+          <div class="trace-actions">
+            <button type="button" class="btn-clear" onclick="clearSpelling()">پاک کردن ↺</button>
+            <button type="button" class="btn-trace-done" onclick="checkSpelling()">✅ بررسی املا</button>
+          </div>
         </div>
 
         <div id="tracingSection" class="tracing-card hidden">
@@ -185,6 +203,14 @@
         </div>
         <p class="shop-desc">با سکه‌هایی که جمع کردی، نشان‌های قهرمانی را باز کن!</p>
         <div id="shopGrid" class="shop-grid"></div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Book Page Lightbox -->
+    <div id="pageLightbox" class="modal-overlay hidden" onclick="closePageLightbox()">
+      <div class="lightbox-wrap" onclick="event.stopPropagation()">
+        <button type="button" class="lightbox-close" onclick="closePageLightbox()">✕ بستن</button>
+        <img id="lightboxImg" src="" alt="صفحه کتاب" class="lightbox-img" />
       </div>
     </div>
 

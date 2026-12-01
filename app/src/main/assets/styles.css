@@ -1035,3 +1035,84 @@ body {
   cursor: pointer;
   box-shadow: 0 3px 0 #065f46;
 }
+
+.cards-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-play-all {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #ffffff;
+  border: none;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #1e40af;
+}
+
+.spelling-card {
+  background: #ffffff;
+  border: 3px solid #8b5cf6;
+  border-radius: 24px;
+  padding: 16px;
+  margin-bottom: 20px;
+  box-shadow: 0 6px 0 #6d28d9;
+}
+
+.spelling-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.spelling-desc {
+  font-size: 14px;
+  color: #475569;
+  margin: 0 0 10px;
+}
+
+.book-page-thumb {
+  width: 92%;
+  max-width: 340px;
+  cursor: zoom-in;
+}
+
+.lightbox-wrap {
+  max-width: 96vw;
+  max-height: 92vh;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 10px;
+  text-align: center;
+  overflow: auto;
+}
+
+.lightbox-close {
+  background: #ef4444;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.lightbox-img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  display: block;
+}
