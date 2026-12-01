@@ -52,6 +52,8 @@ function getChildDisplayName() {
 }
 
 function stopAllAudio() {
+  choiceBusy = false;
+  quizSessionToken++;
   if (activeAudio) {
     activeAudio.onended = null;
     activeAudio.pause();
@@ -286,6 +288,7 @@ function backToLesson() {
 
 function startQuiz() {
   stopAllAudio();
+  choiceBusy = false;
   currentQuizIdx = 0;
   showScreen("quizScreen");
   renderQuestion();
@@ -297,6 +300,7 @@ function playCurrentQuestionAudio() {
 }
 
 function renderQuestion() {
+  choiceBusy = false;
   const q = currentLesson.quiz[currentQuizIdx];
   const name = getChildDisplayName();
   playCurrentQuestionAudio();
@@ -330,9 +334,11 @@ function renderQuestion() {
 }
 
 let choiceBusy = false;
+let quizSessionToken = 0;
 function handleChoice(btn, optText, isCorrect) {
   if (choiceBusy) return;
   choiceBusy = true;
+  const myToken = quizSessionToken;
   const name = getChildDisplayName();
 
   if (isCorrect) {
@@ -341,8 +347,11 @@ function handleChoice(btn, optText, isCorrect) {
     launchConfetti();
     showToast(`آفرین ${name} جان! «${optText}» درسته! ۱۰ سکه گرفتی!`);
     playWordAudio(optText, () => {
+      if (myToken !== quizSessionToken) return;
       playChildName(() => {
+        if (myToken !== quizSessionToken) return;
         playAudio("correct", () => {
+          if (myToken !== quizSessionToken) return;
           choiceBusy = false;
           nextQuestion();
         });
@@ -352,6 +361,7 @@ function handleChoice(btn, optText, isCorrect) {
     btn.classList.add("wrong");
     showToast(`${name} جان، «${optText}» نیست! دوباره امتحان کن.`);
     playWordAudio(optText, () => {
+      if (myToken !== quizSessionToken) return;
       playAudio("wrong", () => {
         btn.classList.remove("wrong");
         choiceBusy = false;
