@@ -16,7 +16,7 @@ function defaultState() {
     childName: "",
     avatar: "👧",
     coins: 0,
-    unlockedStage: 1,
+    unlockedStage: 11,
     completedStages: [],
     answeredQuestions: [],
     tracedLetters: [],
@@ -214,7 +214,7 @@ function renderMap() {
     }
 
     const isCompleted = state.completedStages.includes(lesson.id);
-    const isUnlocked = lesson.id <= state.unlockedStage;
+    const isUnlocked = (lesson.section === 1) || (lesson.id <= state.unlockedStage);
 
     const card = document.createElement("div");
     card.className = `stage-card ${isCompleted ? "completed" : isUnlocked ? "unlocked" : "locked"}`;
@@ -1009,7 +1009,7 @@ function evaluateTraceAccuracy() {
   rctx.textAlign = "center";
   rctx.textBaseline = "middle";
   rctx.strokeStyle = "#000000";
-  rctx.lineWidth = 24;
+  rctx.lineWidth = 34;
   rctx.lineJoin = "round";
   rctx.strokeText(activeTraceLetter, w / 2, h / 2 + 4);
   rctx.fillStyle = "#000000";
@@ -1021,49 +1021,56 @@ function evaluateTraceAccuracy() {
   let targetCount = 0;
   let userCount = 0;
   let overlapCount = 0;
-
-  const tileSize = 20;
-  const cols = Math.ceil(w / tileSize);
-  const rows = Math.ceil(h / tileSize);
-  const tileTarget = new Int32Array(cols * rows);
-  const tileUser = new Int32Array(cols * rows);
+  let minY = h, maxY = 0;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4 + 3;
-      const isTarget = refData[i] > 30;
-      const isUser = userData[i] > 30;
-      const tIdx = Math.floor(y / tileSize) * cols + Math.floor(x / tileSize);
-      if (isTarget) { targetCount++; tileTarget[tIdx]++; }
-      if (isUser) { userCount++; tileUser[tIdx]++; }
+      const isTarget = refData[i] > 20;
+      const isUser = userData[i] > 20;
+      if (isTarget) {
+        targetCount++;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (isUser) userCount++;
       if (isTarget && isUser) overlapCount++;
     }
   }
 
-  if (userCount < 100 || targetCount === 0) return { ok: false, reason: "short" };
+  if (userCount < 90 || targetCount === 0) return { ok: false, reason: "short" };
   const coverage = overlapCount / targetCount;
   const accuracy = overlapCount / userCount;
-  if (coverage < 0.28) return { ok: false, reason: "incomplete" };
-  if (accuracy < 0.42) return { ok: false, reason: "outside" };
+  if (coverage < 0.16) return { ok: false, reason: "incomplete" };
+  if (accuracy < 0.38) return { ok: false, reason: "outside" };
 
-  let activeTiles = [];
-  let coveredTiles = 0;
-  for (let t = 0; t < tileTarget.length; t++) {
-    if (tileTarget[t] >= 25) {
-      activeTiles.push(t);
-      if (tileUser[t] >= 8) coveredTiles++;
+  // Check dot zones for dotted Persian letters
+  const bottomDotLetters = ["ب", "بـ", "پ", "پـ", "ج", "جـ", "چ", "چـ", "ی", "یـ"];
+  const topDotLetters = ["ت", "تـ", "ث", "ثـ", "خ", "خـ", "ذ", "ز", "ژ", "ش", "شـ", "ض", "ضـ", "ظ", "غ", "غـ", "ف", "فـ", "ق", "قـ", "ن", "نـ"];
+  const spanY = Math.max(1, maxY - minY);
+
+  if (bottomDotLetters.includes(activeTraceLetter)) {
+    const botLimit = minY + spanY * 0.65;
+    let botUser = 0;
+    for (let y = Math.floor(botLimit); y <= maxY; y++) {
+      for (let x = 0; x < w; x++) {
+        if (userData[(y * w + x) * 4 + 3] > 20) botUser++;
+      }
     }
+    if (botUser < 15) return { ok: false, reason: "dot" };
   }
-  if (activeTiles.length > 0 && (coveredTiles / activeTiles.length) < 0.65) {
-    return { ok: false, reason: "incomplete" };
+
+  if (topDotLetters.includes(activeTraceLetter)) {
+    const topLimit = minY + spanY * 0.35;
+    let topUser = 0;
+    for (let y = minY; y <= Math.ceil(topLimit); y++) {
+      for (let x = 0; x < w; x++) {
+        if (userData[(y * w + x) * 4 + 3] > 20) topUser++;
+      }
+    }
+    if (topUser < 15) return { ok: false, reason: "dot" };
   }
-  const firstRow = Math.floor(activeTiles[0] / cols);
-  const lastRow = Math.floor(activeTiles[activeTiles.length - 1] / cols);
-  const topTouched = activeTiles.some(t => Math.floor(t / cols) === firstRow && tileUser[t] >= 6);
-  const botTouched = activeTiles.some(t => Math.floor(t / cols) === lastRow && tileUser[t] >= 6);
-  if (!topTouched || !botTouched) {
-    return { ok: false, reason: "incomplete" };
-  }
+
   return { ok: true };
 }
 
@@ -1078,7 +1085,9 @@ function finishTraceLetter() {
   const check = evaluateTraceAccuracy();
   if (!check.ok) {
     playAudio("wrong");
-    if (check.reason === "outside") {
+    if (check.reason === "dot") {
+      showToast(`${name} جان! یادت نره نقطه یا سرِ حرف «${activeTraceLetter}» رو هم بذاری!`);
+    } else if (check.reason === "outside") {
       showToast(`${name} جان! خط‌ها از شکل حرف «${activeTraceLetter}» بیرون رفته، پاک کن و دقیق‌تر بکش!`);
     } else {
       showToast(`${name} جان! حرف «${activeTraceLetter}» هنوز کامل نیست، دقیق‌تر روی الگو بکش!`);
