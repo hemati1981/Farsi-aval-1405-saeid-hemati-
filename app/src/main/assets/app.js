@@ -998,17 +998,18 @@ function bindTraceEvents() {
 }
 
 function evaluateTraceAccuracy() {
-  const w = 320, h = 220;
+  const canvas = document.getElementById("traceCanvas");
+  const w = canvas ? canvas.width : 340;
+  const h = canvas ? canvas.height : 240;
   const refCanvas = document.createElement("canvas");
   refCanvas.width = w;
   refCanvas.height = h;
   const rctx = refCanvas.getContext("2d");
-  rctx.font = "bold 120px Tahoma, Arial, sans-serif";
+  rctx.font = "bold 170px Tahoma, Arial, sans-serif";
   rctx.textAlign = "center";
   rctx.textBaseline = "middle";
-  // Draw thick tolerance halo + fill for target letter
   rctx.strokeStyle = "#000000";
-  rctx.lineWidth = 26;
+  rctx.lineWidth = 24;
   rctx.lineJoin = "round";
   rctx.strokeText(activeTraceLetter, w / 2, h / 2 + 4);
   rctx.fillStyle = "#000000";
@@ -1021,19 +1022,48 @@ function evaluateTraceAccuracy() {
   let userCount = 0;
   let overlapCount = 0;
 
-  for (let i = 3; i < refData.length; i += 4) {
-    const isTarget = refData[i] > 30;
-    const isUser = userData[i] > 30;
-    if (isTarget) targetCount++;
-    if (isUser) userCount++;
-    if (isTarget && isUser) overlapCount++;
+  const tileSize = 20;
+  const cols = Math.ceil(w / tileSize);
+  const rows = Math.ceil(h / tileSize);
+  const tileTarget = new Int32Array(cols * rows);
+  const tileUser = new Int32Array(cols * rows);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4 + 3;
+      const isTarget = refData[i] > 30;
+      const isUser = userData[i] > 30;
+      const tIdx = Math.floor(y / tileSize) * cols + Math.floor(x / tileSize);
+      if (isTarget) { targetCount++; tileTarget[tIdx]++; }
+      if (isUser) { userCount++; tileUser[tIdx]++; }
+      if (isTarget && isUser) overlapCount++;
+    }
   }
 
-  if (userCount < 80 || targetCount === 0) return { ok: false, reason: "short" };
+  if (userCount < 100 || targetCount === 0) return { ok: false, reason: "short" };
   const coverage = overlapCount / targetCount;
   const accuracy = overlapCount / userCount;
-  if (coverage < 0.22) return { ok: false, reason: "incomplete" };
-  if (accuracy < 0.45) return { ok: false, reason: "outside" };
+  if (coverage < 0.28) return { ok: false, reason: "incomplete" };
+  if (accuracy < 0.42) return { ok: false, reason: "outside" };
+
+  let activeTiles = [];
+  let coveredTiles = 0;
+  for (let t = 0; t < tileTarget.length; t++) {
+    if (tileTarget[t] >= 25) {
+      activeTiles.push(t);
+      if (tileUser[t] >= 8) coveredTiles++;
+    }
+  }
+  if (activeTiles.length > 0 && (coveredTiles / activeTiles.length) < 0.65) {
+    return { ok: false, reason: "incomplete" };
+  }
+  const firstRow = Math.floor(activeTiles[0] / cols);
+  const lastRow = Math.floor(activeTiles[activeTiles.length - 1] / cols);
+  const topTouched = activeTiles.some(t => Math.floor(t / cols) === firstRow && tileUser[t] >= 6);
+  const botTouched = activeTiles.some(t => Math.floor(t / cols) === lastRow && tileUser[t] >= 6);
+  if (!topTouched || !botTouched) {
+    return { ok: false, reason: "incomplete" };
+  }
   return { ok: true };
 }
 
