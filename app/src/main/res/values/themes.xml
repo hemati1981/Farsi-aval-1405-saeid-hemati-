@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.FarsiAval" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">#0369A1</item>
+        <item name="android:navigationBarColor">#E0F4FF</item>
+    </style>
+</resources>
